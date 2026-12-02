@@ -7,13 +7,15 @@ import { PhoneLoginScreen } from "./PhoneLoginScreen";
 import { PwaInstallBanner } from "@/components/ui/PwaInstallBanner";
 import { InstallConfirmModal } from "@/components/ui/InstallConfirmModal";
 import { detectInstalledApp, isAlreadyInstalled, isStandaloneMode, openInstalledApp } from "@/lib/pwa-install";
-import { LocationScreen } from "./LocationScreen";
+import dynamic from "next/dynamic";
+import { CenterSpinner } from "./EmptyState";
 import { LocationMarkedScreen } from "./LocationMarkedScreen";
 import { MobileHomeScreen } from "./MobileHomeScreen";
 import { CheckoutScreen } from "./CheckoutScreen";
 import { GraffitiBurstDots } from "@/components/ui/mobile/GraffitiChip";
 import { clearPendingOnlinePayment, clearUiSession, readUiSession, writeUiSession } from "@/lib/vk-ui-session";
 import { clearSavedCart, pruneCart, readSavedCart, writeSavedCart } from "@/lib/vk-cart-storage";
+import { useCartStore } from "@/store/cart-store";
 import { isActiveLiveTrackStatus, pickPrimaryLiveOrder } from "@/lib/order-status";
 import { disablePush } from "@/lib/push-subscribe";
 import { getVkToken } from "@/lib/vk-session";
@@ -61,6 +63,13 @@ const LS_NAME = "vk_display_name";
 const LS_AVATAR = "vk_avatar_url";
 const SS_TRACK_ORDER = "vk_track_order";
 const SS_GIFT_TRACK = "vk_gift_track";
+// The location picker pulls in Mapbox GL (~1.5MB). A customer on the sign-in
+// screen has no use for it yet, so it loads only when that step is reached.
+const LocationScreen = dynamic(() => import("./LocationScreen").then((m) => m.LocationScreen), {
+  ssr: false,
+  loading: () => <CenterSpinner fill label="Loading map" />,
+});
+
 /** Snapshot cart before opening Razorpay so cancel/error can restore after full page reload. */
 const SS_PENDING_CHECKOUT_CART = "vk_pending_checkout_cart";
 
@@ -234,7 +243,13 @@ export function MobileShell({ prefilledPhone, prefilledName, cancelOrderId, canc
   const [items, setItems] = useState<MenuItem[]>(
     () => Object.values(MENU_BY_CATEGORY).flat() as MenuItem[]
   );
-  const [cart, setCart] = useState<Record<string, number>>(initialData.cart);
+  // The cart lives in a Zustand store (src/store/cart-store.ts). Seeding it from
+  // the device-saved cart here, once per mount, keeps the old useState behaviour.
+  useState(() => {
+    useCartStore.setState({ cart: initialData.cart });
+  });
+  const cart = useCartStore((s) => s.cart);
+  const setCart = useCartStore((s) => s.setCart);
 
   const [checkoutSourceDishId, setCheckoutSourceDishId] = useState<string | null>(
     initialData.checkoutSourceDishId
@@ -333,7 +348,8 @@ export function MobileShell({ prefilledPhone, prefilledName, cancelOrderId, canc
       const pruned = pruneCart(prev, known);
       return Object.keys(pruned).length === Object.keys(prev).length ? prev : pruned;
     });
-  }, [items]);
+    // setCart comes from the Zustand store and never changes identity.
+  }, [items, setCart]);
 
   // Restore session from localStorage
   useEffect(() => {

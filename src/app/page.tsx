@@ -2,13 +2,20 @@
 
 import { useState, useEffect, useLayoutEffect } from "react";
 import { SplashScreen } from "@/components/ui/SplashScreen";
-import { DesktopLanding } from "@/components/ui/DesktopLanding";
+import dynamic from "next/dynamic";
 import { InstallOnPhoneQr } from "@/components/ui/InstallOnPhoneQr";
 import { MobileShell } from "@/components/ui/mobile/MobileShell";
 import { PortraitLock } from "@/components/ui/mobile/PortraitLock";
 import { motion, AnimatePresence } from "framer-motion";
 import { hasSeenSplash, markSplashSeen } from "@/lib/vk-ui-session";
 import { phoneInstallUrl } from "@/lib/site-url";
+
+// DesktopLanding carries ~4MB of inline SVG artwork. Only laptop visitors see
+// it, so phones must not download it with the app. Loaded on demand instead.
+const DesktopLanding = dynamic(
+  () => import("@/components/ui/DesktopLanding").then((m) => m.DesktopLanding),
+  { ssr: false },
+);
 
 export default function Home() {
   const [showSplash, setShowSplash] = useState(false);
